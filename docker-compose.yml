@@ -52,6 +52,7 @@ services:
       DB_USER: masar
       DB_PASSWORD: masar
       KAFKA_BOOTSTRAP_SERVERS: kafka:29092
+      FULFILMENT_BASE_URL: http://fulfilment-service:8081
     ports:
       - "8080:8080"
     depends_on:
