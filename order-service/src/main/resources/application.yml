@@ -40,6 +40,8 @@ spring:
         linger.ms: 5
   lifecycle:
     timeout-per-shutdown-phase: 20s
+  thymeleaf:
+    cache: true
 
 management:
   endpoints:
@@ -53,6 +55,9 @@ management:
       show-details: always
 
 masar:
+  ops:
+    # Where the operations page reads dead letters from. The fulfilment service owns them.
+    fulfilment-base-url: ${FULFILMENT_BASE_URL:http://localhost:8081}
   outbox:
     poll-interval: ${OUTBOX_POLL_INTERVAL:500ms}
     batch-size: ${OUTBOX_BATCH_SIZE:100}

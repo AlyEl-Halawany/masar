@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Masar operations</title>
+    <style>
+        :root {
+            color-scheme: light;
+            --ink: #16181d;
+            --muted: #6b7280;
+            --rule: #e6e8ec;
+            --page: #ffffff;
+            --soft: #f7f8fa;
+            --ok: #2f7d4f;
+            --wait: #9a6b1f;
+            --bad: #a03a34;
+        }
+
+        * { box-sizing: border-box; }
+
+        body {
+            margin: 0;
+            background: var(--page);
+            color: var(--ink);
+            font: 13px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        main { max-width: 1080px; margin: 0 auto; padding: 44px 28px 72px; }
+
+        header.page { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; }
+        h1 { font-size: 21px; font-weight: 600; letter-spacing: -0.01em; margin: 0; }
+        .sub { color: var(--muted); margin: 6px 0 0; max-width: 60ch; }
+        .stamp { color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+        .notice, .failure {
+            margin: 22px 0 0; padding: 10px 14px; border-left: 3px solid; font-size: 13px;
+        }
+        .notice { border-color: var(--ok); background: #f3f8f4; }
+        .failure { border-color: var(--bad); background: #fbf4f3; }
+
+        section { margin-top: 40px; }
+        .label {
+            font-size: 11px; text-transform: uppercase; letter-spacing: 0.09em;
+            color: var(--muted); padding-bottom: 8px; border-bottom: 1px solid var(--rule);
+            display: flex; justify-content: space-between; align-items: baseline;
+        }
+        .label span.hint { text-transform: none; letter-spacing: 0; font-size: 12px; }
+
+        table { width: 100%; border-collapse: collapse; margin-top: 2px; }
+        th {
+            text-align: left; font-weight: 500; color: var(--muted); font-size: 12px;
+            padding: 10px 12px 8px 0; border-bottom: 1px solid var(--rule);
+        }
+        td { padding: 9px 12px 9px 0; border-bottom: 1px solid var(--rule); vertical-align: top; }
+        tr:last-child td { border-bottom: none; }
+        td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+        code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; }
+        .id { color: var(--ink); }
+        .muted { color: var(--muted); }
+        .small { font-size: 12px; }
+
+        .status { white-space: nowrap; }
+        .status::before {
+            content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
+            margin-right: 7px; vertical-align: 1px; background: var(--muted);
+        }
+        .status.PLACED { color: var(--ok); }
+        .status.PLACED::before { background: var(--ok); }
+        .status.PENDING { color: var(--wait); }
+        .status.PENDING::before { background: var(--wait); }
+
+        .stats { display: flex; gap: 56px; padding: 18px 0 6px; }
+        .stat .value { font-size: 24px; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+        .stat .name { color: var(--muted); font-size: 12px; margin-top: 2px; }
+
+        .reason { max-width: 46ch; }
+        .payload { color: var(--muted); display: block; margin-top: 3px; max-width: 46ch;
+                   overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+        button {
+            font: inherit; font-size: 12px; color: var(--ink); background: transparent;
+            border: 1px solid var(--rule); border-radius: 4px; padding: 4px 10px; cursor: pointer;
+        }
+        button:hover { border-color: var(--muted); }
+        button[disabled] { color: var(--muted); cursor: default; border-style: dashed; }
+
+        .empty { color: var(--muted); padding: 14px 0 2px; }
+        .offline { padding: 14px 0 2px; color: var(--bad); }
+        .offline .why { color: var(--muted); display: block; margin-top: 3px; }
+
+        footer { margin-top: 48px; color: var(--muted); font-size: 12px; border-top: 1px solid var(--rule); padding-top: 12px; }
+        footer a { color: inherit; }
+    </style>
+</head>
+<body>
+<main>
+    <header class="page">
+        <div>
+            <h1>Masar operations</h1>
+            <p class="sub">Orders, the outbox backlog behind them, and the records the fulfilment service gave up on.</p>
+        </div>
+        <div class="stamp" th:text="'rendered ' + ${view.generatedAt}">rendered 12:00:00 UTC</div>
+    </header>
+
+    <div class="notice" th:if="${notice}" th:text="${notice}">Dead letter replayed.</div>
+    <div class="failure" th:if="${error}" th:text="${error}">Replay failed.</div>
+
+    <section>
+        <div class="label">
+            <span>Orders</span>
+            <span class="hint">status changes when the broker acknowledges the event</span>
+        </div>
+        <table>
+            <thead>
+            <tr>
+                <th>Order</th>
+                <th>Status</th>
+                <th>How it changed</th>
+                <th class="num">Total</th>
+                <th>Created</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="order : ${view.orders}">
+                <td><span class="mono id" th:text="${order.shortId}" th:title="${order.id}">3dbbb29f</span></td>
+                <td><span class="status" th:classappend="${order.status}" th:text="${order.status}">PLACED</span></td>
+                <td class="small" th:text="${order.transition}">PENDING -&gt; PLACED at 19:08:19 UTC</td>
+                <td class="num" th:text="${order.totalAmount}">267.00</td>
+                <td class="small muted" th:text="${order.createdAt}">19:08:18 UTC</td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(view.orders)}">
+                <td colspan="5" class="empty">No orders yet. Place one with <code>POST /api/orders</code>.</td>
+            </tr>
+            </tbody>
+        </table>
+    </section>
+
+    <section>
+        <div class="label">
+            <span>Outbox</span>
+            <span class="hint">rows written in the same transaction as the order</span>
+        </div>
+        <div class="stats">
+            <div class="stat">
+                <div class="value" th:text="${view.outbox.pending}">0</div>
+                <div class="name">waiting to be published</div>
+            </div>
+            <div class="stat">
+                <div class="value" th:text="${view.outbox.published}">0</div>
+                <div class="name">published to the broker</div>
+            </div>
+            <div class="stat">
+                <div class="value" th:text="${view.outbox.oldestPendingAge}">none waiting</div>
+                <div class="name">oldest waiting row</div>
+            </div>
+        </div>
+        <table>
+            <thead>
+            <tr>
+                <th>Entry</th>
+                <th>Event</th>
+                <th>Aggregate</th>
+                <th>Written</th>
+                <th class="num">Attempts</th>
+                <th>Last error</th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="entry : ${view.pendingEvents}">
+                <td class="mono" th:text="${entry.id}">41</td>
+                <td th:text="${entry.eventType}">OrderPlaced</td>
+                <td class="mono muted" th:text="${entry.aggregateId}">3dbbb29f</td>
+                <td class="small muted" th:text="${entry.createdAt}">19:08:18 UTC</td>
+                <td class="num" th:text="${entry.attempts}">0</td>
+                <td class="small muted" th:text="${entry.lastError}"></td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(view.pendingEvents)}">
+                <td colspan="6" class="empty">Nothing waiting. Every committed order has reached the broker.</td>
+            </tr>
+            </tbody>
+        </table>
+    </section>
+
+    <section>
+        <div class="label">
+            <span>Dead letters</span>
+            <span class="hint" th:text="'read from ' + ${view.deadLetters.baseUrl}">read from http://localhost:8081</span>
+        </div>
+
+        <div class="offline" th:if="${!view.deadLetters.available}">
+            Dead letters are not visible right now.
+            <span class="why" th:text="${view.deadLetters.error}">the fulfilment service did not answer</span>
+        </div>
+
+        <table th:if="${view.deadLetters.available}">
+            <thead>
+            <tr>
+                <th>Record</th>
+                <th>Order</th>
+                <th>Reason</th>
+                <th>Failed at</th>
+                <th>Replayed</th>
+                <th></th>
+            </tr>
+            </thead>
+            <tbody>
+            <tr th:each="letter : ${view.deadLetters.items}">
+                <td class="mono" th:text="${letter.id}">1</td>
+                <td class="mono muted" th:text="${letter.messageKey}">3dbbb29f</td>
+                <td class="reason small">
+                    <span th:text="${letter.reason}">InsufficientStockException</span>
+                    <code class="payload" th:text="${letter.payload}" th:title="${letter.payload}">{}</code>
+                </td>
+                <td class="small muted" th:text="${letter.failedAt}">19:08:19 UTC</td>
+                <td class="small muted" th:text="${letter.replayedAt}">-</td>
+                <td>
+                    <form th:if="${letter.replayedAt == ''}" method="post"
+                          th:action="@{'/ops/dead-letters/' + ${letter.id} + '/replay'}">
+                        <button type="submit">Replay</button>
+                    </form>
+                    <button th:if="${letter.replayedAt != ''}" type="button" disabled>Replayed</button>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(view.deadLetters.items)}">
+                <td colspan="6" class="empty">No dead letters. Nothing has been parked.</td>
+            </tr>
+            </tbody>
+        </table>
+    </section>
+
+    <footer>
+        Read from <code>/api/orders</code>, <code>/api/outbox</code> and the fulfilment service's
+        <code>/api/dead-letters</code>. Replay puts the record back on its original topic; it does not
+        edit the payload.
+    </footer>
+</main>
+</body>
+</html>
