@@ -1,5 +1,7 @@
 # Masar
 
+[![CI](https://github.com/AlyEl-Halawany/masar/actions/workflows/ci.yml/badge.svg)](https://github.com/AlyEl-Halawany/masar/actions/workflows/ci.yml)
+
 Event-driven order fulfilment: two Spring Boot services talking over Kafka, with a PostgreSQL
 database behind each of them, a transactional outbox on the write side and an idempotent consumer
 with retries and a dead letter queue on the read side.
