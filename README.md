@@ -83,6 +83,10 @@ curl -s http://localhost:8081/api/fulfilments/<orderId>
 curl -s http://localhost:8081/api/inventory
 ```
 
+The same exchange, captured from the end-to-end run:
+
+![API walkthrough](docs/images/api-walkthrough.png)
+
 Seeded SKUs are `SKU-KEYBOARD`, `SKU-MOUSE`, `SKU-MONITOR`, `SKU-DOCK` and `SKU-HEADSET`. Asking for
 more than the shelf holds parks the event on the dead letter topic instead of overselling.
 
