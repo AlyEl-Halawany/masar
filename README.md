@@ -105,6 +105,34 @@ curl -s http://localhost:8081/api/dead-letters
 curl -s -X POST http://localhost:8081/api/dead-letters/1/replay
 ```
 
+## Operations page
+
+`order-service` serves a small server-rendered console at `/ops` (and `/` redirects to it). It has no
+build step and no JavaScript: it is one Thymeleaf template, so it still works when the thing that is
+broken is the frontend.
+
+![Operations page](docs/images/ops-page.png)
+
+It shows three things and nothing else:
+
+- **Orders** with their status and how they got there. The transition line is derived from real data,
+  not a status history table: `created_at` on the order and `published_at` on its outbox row give
+  "PENDING -> PLACED at 19:19:11 UTC (2s after the order was taken)", and an order still waiting
+  reads "waiting for the broker for 3s".
+- **Outbox backlog**: rows waiting, rows published, the age of the oldest waiting row, and the
+  waiting entries with their attempt count and last error.
+- **Dead letters**, with the reason the consumer gave up and a replay button that posts to
+  `/ops/dead-letters/{id}/replay`.
+
+Two deliberate limits. The page is served by the order service but dead letters belong to the
+fulfilment service, so it reads them over HTTP and says "dead letters are not visible right now" when
+that service does not answer, rather than showing an empty list that would read as "all clear".
+And it does not show a status history it does not have: only the two timestamps that exist are shown.
+
+The page reads `GET /api/orders`, `GET /api/outbox`, `GET /api/outbox/stats` and the fulfilment
+service's `GET /api/dead-letters`. Point it at the fulfilment service with
+`masar.ops.fulfilment-base-url` (set to `http://fulfilment-service:8081` in compose and Kubernetes).
+
 ## API
 
 | Service | Endpoint | Purpose |
@@ -112,6 +140,9 @@ curl -s -X POST http://localhost:8081/api/dead-letters/1/replay
 | order-service | `POST /api/orders` | place an order |
 | order-service | `GET /api/orders/{id}` | order state, `PENDING` until the broker has the event |
 | order-service | `GET /api/orders?limit=20` | recent orders |
+| order-service | `GET /api/outbox/stats` | pending and published counts, oldest pending age |
+| order-service | `GET /api/outbox?limit=20` | outbox entries still waiting to be published |
+| order-service | `GET /ops` | the operations page |
 | fulfilment-service | `GET /api/fulfilments/{orderId}` | fulfilment for an order |
 | fulfilment-service | `GET /api/fulfilments?limit=20` | recent fulfilments |
 | fulfilment-service | `GET /api/inventory` | current stock |
@@ -128,20 +159,21 @@ Both services expose `/actuator/health` with liveness and readiness groups, plus
 mvn verify
 ```
 
-29 tests, no Docker required. The integration tests run against a real PostgreSQL server and a real
+35 tests, no Docker required. The integration tests run against a real PostgreSQL server and a real
 Kafka broker started inside the test JVM, because the guarantees depend on PostgreSQL specifics
 (`FOR UPDATE SKIP LOCKED`, `ON CONFLICT DO NOTHING`, a guarded `UPDATE`) and on real consumer
 behaviour.
 
-- `order-service`: 13 tests. Unit tests for the service and the publisher, an API suite over the real
+- `order-service`: 19 tests. Unit tests for the service and the publisher, an API suite over the real
   schema, and a pipeline test that places an order, drives the publisher and reads the record back
   off Kafka.
 - `fulfilment-service`: 13 tests. Unit tests for the handler and the dead letter store, a consumer
   suite covering duplicate delivery, a poison payload and a partial reservation that must roll back,
   and an API suite.
-- `e2e`: 3 tests. Boots both services as separate applications against one broker and one database
+- `e2e`: 4 tests. Boots both services as separate applications against one broker and one database
   server, then drives them over HTTP: an order posted to one service is fulfilled by the other, a
-  redelivered event is applied once, and an unprocessable record is parked with its reason.
+  redelivered event is applied once, an unprocessable record is parked with its reason, and the
+  operations page is rendered from a platform that has orders, a backlog and a dead letter.
 
 ![End to end run](docs/images/e2e-run.png)
 
