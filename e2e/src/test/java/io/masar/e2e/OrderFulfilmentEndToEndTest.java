@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.kafka.test.EmbeddedKafkaKraftBroker;
 
 import java.math.BigDecimal;
@@ -44,6 +46,7 @@ import static org.awaitility.Awaitility.await;
  */
 class OrderFulfilmentEndToEndTest {
 
+    private static final Logger log = LoggerFactory.getLogger(OrderFulfilmentEndToEndTest.class);
     private static final ObjectMapper JSON = new ObjectMapper().findAndRegisterModules();
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
@@ -129,6 +132,7 @@ class OrderFulfilmentEndToEndTest {
                 {"customerId": "%s", "lines": [{"sku": "SKU-HEADSET", "quantity": 3, "unitPrice": 89.00}]}
                 """.formatted(UUID.randomUUID());
         HttpResponse<String> created = post(orderServiceUrl + "/api/orders", body);
+        log.info("POST /api/orders -> {} {}", created.statusCode(), created.body());
         assertThat(created.statusCode()).isEqualTo(201);
 
         JsonNode order = JSON.readTree(created.body());
@@ -136,13 +140,15 @@ class OrderFulfilmentEndToEndTest {
         assertThat(order.get("status").asText()).isEqualTo("PENDING");
 
         await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
-            JsonNode published = JSON.readTree(get(orderServiceUrl + "/api/orders/" + orderId).body());
-            assertThat(published.get("status").asText()).isEqualTo("PLACED");
+            HttpResponse<String> current = get(orderServiceUrl + "/api/orders/" + orderId);
+            log.info("GET /api/orders/{} -> {} {}", orderId, current.statusCode(), current.body());
+            assertThat(JSON.readTree(current.body()).get("status").asText()).isEqualTo("PLACED");
         });
 
         await().atMost(Duration.ofSeconds(60)).untilAsserted(() -> {
             HttpResponse<String> fulfilment = get(fulfilmentServiceUrl + "/api/fulfilments/" + orderId);
             assertThat(fulfilment.statusCode()).isEqualTo(200);
+            log.info("GET /api/fulfilments/{} -> {} {}", orderId, fulfilment.statusCode(), fulfilment.body());
             JsonNode node = JSON.readTree(fulfilment.body());
             assertThat(node.get("status").asText()).isEqualTo("FULFILLED");
             assertThat(node.get("totalAmount").decimalValue()).isEqualByComparingTo("267.00");
