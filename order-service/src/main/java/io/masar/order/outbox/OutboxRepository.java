@@ -4,6 +4,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface OutboxRepository extends JpaRepository<OutboxEntry, Long> {
@@ -27,4 +28,28 @@ public interface OutboxRepository extends JpaRepository<OutboxEntry, Long> {
 
     @Query("select count(e) from OutboxEntry e where e.publishedAt is null")
     long countUnpublished();
+
+    /**
+     * Backlog numbers for the operations page: how much is waiting, how much has gone out, and how
+     * old the oldest waiting row is. One query, because the page is read while the publisher runs.
+     */
+    @Query(value = """
+            SELECT count(*) FILTER (WHERE published_at IS NULL)                AS pending,
+                   count(*) FILTER (WHERE published_at IS NOT NULL)            AS published,
+                   min(created_at) FILTER (WHERE published_at IS NULL)         AS oldest_pending_at
+            FROM outbox
+            """, nativeQuery = true)
+    List<Object[]> backlog();
+
+    @Query(value = "SELECT * FROM outbox WHERE published_at IS NULL ORDER BY id LIMIT :limit", nativeQuery = true)
+    List<OutboxEntry> findPending(@Param("limit") int limit);
+
+    /** Publication time per aggregate, used to show when an order actually reached the broker. */
+    @Query("""
+            select e.aggregateId, max(e.publishedAt)
+            from OutboxEntry e
+            where e.aggregateId in :aggregateIds and e.publishedAt is not null
+            group by e.aggregateId
+            """)
+    List<Object[]> publishedAtByAggregateIds(@Param("aggregateIds") Collection<String> aggregateIds);
 }
