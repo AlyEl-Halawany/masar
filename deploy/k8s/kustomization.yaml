@@ -1,0 +1,10 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: masar
+resources:
+  - 00-namespace.yaml
+  - 01-secrets.yaml
+  - 10-postgres.yaml
+  - 20-kafka.yaml
+  - 30-order-service.yaml
+  - 40-fulfilment-service.yaml
